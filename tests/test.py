@@ -7,6 +7,7 @@ from test_hm_final import TestHmFinal
 sys_paths = ['../','./']
 sys.path.extend(sys_paths)
 from Harmonize import run_HmPOS,run_HmVCF
+from test_hm_pos_indels import TestHmPOSIndels
 from pgs_harmonizer.finalise_harmonized_file import FinaliseHarmonizedScoringFiles
 
 class TestArgs:
@@ -123,6 +124,10 @@ if __name__ == "__main__":
     test_hm.generate_HmPOS_files()
     test_hm.generate_HmVCF_files()
     test_hm.generate_HmFinal_files()
+
+    print("- Test HmPOS positions of INDELs")
+    test_hmPOS_indels = TestHmPOSIndels()
+    test_hmPOS_indels.test_file()
 
     print("- Test files formats and contents")
     for gb in test_hm.genebuilds:
