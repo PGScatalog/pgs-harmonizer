@@ -113,6 +113,7 @@ def variant_HmPOS(v, rsIDmaps=None, liftchain=None, isSameBuild=False, inferOthe
 
     if v_map is not None:
         hm_chr, hm_pos, hm_alleles = list(v_map.select_canonical_data(chromosomes))
+        hm_pos = v_map.vcf_position(v.get('effect_allele'), v.get('other_allele'))
         hm_source = 'ENSEMBL'
         hm_rsID = v_map.id
         if inferOtherAllele:

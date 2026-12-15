@@ -15,6 +15,7 @@ class VariationResult:
 
         self.chrom = None
         self.bp = None
+        self.bp_end = None
         self.alleles = None
         self.alleles_rc = None
 
@@ -25,11 +26,13 @@ class VariationResult:
 
         chrom = []
         bp = []
+        bp_end = []
         alleles = []
         for mapping in mapped_data:
             if mapping['seq_region_name'] in chromosomes:
                 # print(mapping['seq_region_name'], mapping['start'])
                 bp.append(mapping['start'])
+                bp_end.append(mapping.get('end'))
                 chrom.append(mapping['seq_region_name'])
                 alleles.append(mapping['allele_string'].split('/'))
 
@@ -37,10 +40,37 @@ class VariationResult:
             if (len(bp) == 1) or (all_same(chrom) and all_same(bp)): # Checks for unique/consistent mappings (same coordinates)
                 self.chrom = chrom[0]
                 self.bp = bp[0]
+                self.bp_end = bp_end[0]
                 self.alleles = alleles[0]
                 self.alleles_rc = [reversecomplement(x) for x in self.alleles]
 
         return self.chrom, self.bp, self.alleles
+
+    def vcf_position(self, eff, oa = None):
+        """Get the position of the mapping in VCF notation for the scoring file's alleles
+        (NB: ENSEMBL starts INDELs at the first variable base, VCF at the unchanged base before it)"""
+        hm_pos = self.bp
+        isMapped = all([str(x).isdecimal() for x in [self.bp, self.bp_end]]) # Checks that there are coordinates to work with
+        if isMapped and all([type(x) is str and len(x) > 0 and set(x) <= set('ACGT') for x in [eff, oa]]):
+            # Only INDELs in VCF notation (same first base), unless the scoring file's alleles are already those of the mapping
+            if (len(eff) != len(oa)) and (eff[0] == oa[0]) and not all([x in self.alleles for x in [eff, oa]]):
+                if self.has_alleles(eff, oa): # Same notation as the mapping (starts at the same base)
+                    hm_pos = self.bp
+                elif self.alleles[0] == '-': # Insertion (the base before the inserted sequence is the mapping's end)
+                    hm_pos = int(self.bp_end)
+                elif self.has_alleles(eff[1:], oa[1:]): # VCF notation (starts at the unchanged base before)
+                    hm_pos = int(self.bp) - 1
+                elif ('-' in self.alleles) or not all_same([len(x) for x in self.alleles]): # Deletion or INDEL
+                    hm_pos = int(self.bp) - 1
+        return hm_pos
+
+    def has_alleles(self, a1, a2):
+        """Check if a pair of alleles are two of the mapping's alleles, either followed by the end of the mapping's reference
+        allele (e.g. T/TGT for the allele string TG/TGTG) or without the bases they share at their end (e.g. TGT/TGTGT)"""
+        REF = self.alleles[0]
+        pairs = [[x + REF[i:] for x in [a1, a2]] for i in range(len(REF) + 1)] # Followed by the end of the reference allele
+        pairs += [[x[:-i] for x in [a1, a2]] for i in range(1, min(len(a1), len(a2)) + 1) if a1[-i:] == a2[-i:]] # Without their shared end
+        return any([all([(x or '-') in self.alleles for x in pair]) for pair in pairs])
 
     def check_alleles(self, ref = None, eff = None):
         """Check if the original scoring file's alleles match the ENSEMBL rsID mapping allele string
